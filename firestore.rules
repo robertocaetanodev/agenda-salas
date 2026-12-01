@@ -1,0 +1,160 @@
+rules_version = '2';
+
+// Regras de segurança — Agendamentos das Salas de Reunião
+// Cole este arquivo inteiro em: Console do Firebase → Firestore Database → Regras → Publicar.
+//
+// Resumo:
+//  • Todo mundo entra com login anônimo (automático) e pode VER a agenda e AGENDAR.
+//  • Cada pessoa só cancela o que ela mesma marcou (no mesmo navegador).
+//  • Administrador = navegador que provou saber a senha. Só ele muda configurações,
+//    importa planilha, cancela reservas de outras pessoas e lê o histórico.
+//  • A senha nunca é gravada: o navegador gera uma chave a partir dela, e a chave é o id
+//    de um documento em adminKeys/, que ninguém consegue ler nem listar.
+//  • O histórico (logs) só aceita inclusão: ninguém edita nem apaga.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------- ajudantes ----------------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function lockPath() {
+      return /databases/$(database)/documents/config/lock;
+    }
+
+    function adminPath(uid) {
+      return /databases/$(database)/documents/admins/$(uid);
+    }
+
+    function keyPath(key) {
+      return /databases/$(database)/documents/adminKeys/$(key);
+    }
+
+    // Administrador: tem admins/{uid} com a mesma versão de senha que config/lock.
+    // Quando a senha é trocada, a versão muda e os outros navegadores deixam de ser administradores.
+    function isAdmin() {
+      return signedIn()
+        && exists(adminPath(request.auth.uid))
+        && exists(lockPath())
+        && get(adminPath(request.auth.uid)).data.v == get(lockPath()).data.v;
+    }
+
+    function isTime(t) {
+      return t is string && t.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isDay(d) {
+      return d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function validBooking(d) {
+      return d.keys().hasOnly(['room', 'start', 'end', 'title', 'resp', 'emp', 'owner', 'created'])
+        && d.keys().hasAll(['room', 'start', 'end', 'title', 'resp', 'owner'])
+        && d.room is string && d.room.size() > 0 && d.room.size() <= 80
+        && isTime(d.start) && isTime(d.end) && d.start < d.end
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && d.resp is string && d.resp.size() > 0 && d.resp.size() <= 100
+        && (!('emp' in d) || (d.emp is string && d.emp.size() <= 150))
+        && d.owner is string && d.owner.size() > 0 && d.owner.size() <= 128
+        && (!('created' in d) || (d.created is string && d.created.size() <= 40));
+    }
+
+    // Toda reserva nova precisa avançar, na mesma transação, o contador locks/{data}_{sala}.
+    // Assim duas pessoas não gravam ao mesmo tempo a partir da mesma leitura da agenda.
+    function counterBumped(dt, room) {
+      let p = /databases/$(database)/documents/locks/$(dt + '_' + room);
+      return existsAfter(p)
+        && ((exists(p) && getAfter(p).data.seq == get(p).data.seq + 1)
+            || (!exists(p) && getAfter(p).data.seq == 1));
+    }
+
+    function validLock(d) {
+      return d.keys().hasOnly(['salt', 'iter', 'v', 'set'])
+        && d.salt is string && d.salt.size() <= 64
+        && d.iter is int && d.iter >= 100000
+        && d.v is int
+        && d.set is string;
+    }
+
+    // ---------------- configurações ----------------
+    match /config/settings {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Senha: guarda só o "salt", o número de iterações e a versão. Nunca a senha nem a chave.
+    match /config/lock {
+      allow read: if signedIn();
+      // primeiro acesso: quem criar primeiro vira administrador
+      allow create: if signedIn() && validLock(request.resource.data) && request.resource.data.v == 1;
+      // troca de senha: só administrador, sempre com versão nova
+      allow update: if isAdmin() && validLock(request.resource.data) && request.resource.data.v > resource.data.v;
+      allow delete: if false;
+    }
+
+    // Chaves de administrador: o id do documento é a chave derivada da senha.
+    match /adminKeys/{key} {
+      allow read: if false;
+      allow create: if signedIn()
+        && key.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['v'])
+        && request.resource.data.v == getAfter(lockPath()).data.v
+        && ((!exists(lockPath()) && existsAfter(lockPath())) || isAdmin());
+      allow update, delete: if false;
+    }
+
+    // Quem provou a senha: cada um só grava o próprio registro, e só com a chave certa.
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['key', 'v', 'at'])
+        && request.resource.data.key is string
+        && request.resource.data.key.matches('^[0-9a-f]{64}$')
+        && existsAfter(keyPath(request.resource.data.key))
+        && getAfter(keyPath(request.resource.data.key)).data.v == getAfter(lockPath()).data.v
+        && request.resource.data.v == getAfter(lockPath()).data.v;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------------- reservas ----------------
+    match /days/{dt}/bookings/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && isDay(dt) && validBooking(request.resource.data) && (
+        isAdmin()
+        || (request.resource.data.owner == request.auth.uid
+            && counterBumped(dt, request.resource.data.room))
+      );
+      // atualizar só pela importação da planilha (administrador)
+      allow update: if isAdmin() && validBooking(request.resource.data);
+      // cancelar: quem marcou ou administrador
+      allow delete: if signedIn() && (resource.data.owner == request.auth.uid || isAdmin());
+    }
+
+    // Contador por sala e dia usado na transação de agendamento.
+    match /locks/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['seq', 'at'])
+        && request.resource.data.seq == 1;
+      allow update: if signedIn()
+        && request.resource.data.keys().hasOnly(['seq', 'at'])
+        && request.resource.data.seq == resource.data.seq + 1;
+      allow delete: if false;
+    }
+
+    // ---------------- histórico de alterações ----------------
+    match /logs/{dt}/items/{id} {
+      allow read: if isAdmin();
+      allow create: if signedIn() && isDay(dt)
+        && request.resource.data.keys().hasOnly(['at', 'day', 'by', 'byName', 'act', 'ok', 'text'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.act is string && request.resource.data.act.size() <= 20
+        && request.resource.data.text is string && request.resource.data.text.size() <= 800
+        && (!('byName' in request.resource.data) || request.resource.data.byName.size() <= 60);
+      allow update, delete: if false;
+    }
+  }
+}

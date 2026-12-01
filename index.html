@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agendamentos das Salas de Reunião</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: calm office tool, quick to scan, nothing decorative.
+IDEA: the reception desk's room board, one timetable sheet per day with a column per room.
+PICTURE: the day grid itself; solid red = booked, red hatching = priority hold, black = clash.
+COLOUR and TYPE: steel panel, white sheet, alarm red #e8251a, black; Inter Tight 600 titles, Inter body.
+LAYOUT: steel header with date controls and week tabs; grid dominant, thin info strips at right; stacks under 960px.
+*/
+:root{color-scheme:light;
+--bg:#ffffff;--ink:#0d0f11;--mute:#4f5964;
+--steel:#edf0f3;--steel2:#cdd4db;--line:#dde2e6;
+--cell:#ffffff;--hover:#e7edfa;--past:#f2f4f6;
+--red:#e8251a;--red2:#c11a10;--bk:#163a8a;--bksoft:#e7edfa;--hatch:#fbd3cf;--prioink:#9c1710;--edge:#000000;--rh:32px}
+/* Always the light theme, whatever theme the host applies around the page */
+html,body,:root[data-theme],:root[data-theme=dark]{color-scheme:light!important;background:#ffffff!important;color:#0d0f11!important}
+input,select,button,textarea{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#ffffff;color:#0d0f11;font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main,.main,.gridwrap,.grid{background:#ffffff;color:#0d0f11}
+h1,h2,.wd b{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;margin:0;line-height:1.08}
+h1{font-size:clamp(30px,4vw,44px);text-wrap:balance}
+h2{font-size:17px;margin-bottom:10px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--bk);outline-offset:2px}
+.band{padding:clamp(20px,3vw,36px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:#fff;border-bottom:1px solid var(--line)}
+.titlerow{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:flex-end;justify-content:space-between}
+.sum{margin:8px 0 0;color:var(--mute)}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.nav button,.nav input{min-height:44px;border:1px solid var(--steel2);background:var(--bg);border-radius:8px;padding:0 14px}
+.nav .arrow{width:44px;padding:0;font-size:22px;line-height:1}
+.nav input{width:auto}
+.nav #cfgBtn{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.week{display:grid;grid-template-columns:repeat(7,minmax(72px,1fr));gap:8px;margin-top:22px;overflow-x:auto;padding:2px}
+.wd{background:#fff;border:1px solid var(--steel2);border-radius:10px;padding:9px 12px 10px;text-align:left;min-height:44px;display:grid;gap:2px}
+.wd:hover{background:var(--bksoft)}
+.wd[aria-selected=true]{border-color:var(--bk);box-shadow:inset 0 0 0 1px var(--bk);background:var(--bksoft)}
+.wd small,.wmeta{font-size:13px;color:var(--mute)}
+.wd b{font-size:24px}
+.wd.off b{color:var(--mute)}
+.wmeta{display:flex;gap:5px;align-items:center;white-space:nowrap;overflow:hidden;min-height:20px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.dot.k{background:#000;box-shadow:0 0 0 1.5px var(--edge)}
+.dot.p{background:repeating-linear-gradient(135deg,var(--red) 0 2px,var(--hatch) 2px 4px)}
+.main{padding-top:18px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:28px;align-items:start}
+.banner{border-radius:10px;padding:12px 16px;margin-bottom:10px;background:var(--steel);display:flex;flex-wrap:wrap;gap:2px 10px}
+.banner.prio{background:repeating-linear-gradient(135deg,var(--hatch) 0 10px,transparent 10px 20px),var(--cell);border:2px solid var(--red);color:var(--ink)}
+.banner.dup{background:#000;color:#fff;box-shadow:0 0 0 2px var(--edge)}
+.gridwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--cell)}
+.grid{display:grid;position:relative;min-width:calc(64px + var(--n,3) * 150px)}
+.rh{padding:10px 12px;background:#f6f8fa;border-left:1px solid var(--line);border-bottom:1px solid var(--line);display:grid;gap:3px;align-content:end}
+.rh strong{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;font-size:16px;line-height:1.15;text-wrap:balance}
+.rh small{font-size:13px;color:var(--mute)}
+.rh small.busy{color:var(--bk);font-weight:600}.rh small.prio{color:var(--red);font-weight:600}
+.corner{position:sticky;left:0;z-index:6;border-left:0}
+.tl{position:sticky;left:0;z-index:5;background:#fff;font-size:13px;color:var(--mute);padding:2px 8px 0 0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;border-top:1px solid var(--line)}
+.tl.half{border-top-color:transparent}
+.c{border:0;border-left:1px solid var(--line);border-top:1px solid var(--line);background:var(--cell);padding:0;position:relative}
+.c.half{border-top-style:dashed}
+.c:not([aria-disabled]):hover{background:var(--hover)}
+.c:not([aria-disabled]):hover::after{content:"+ agendar";position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--bk);font-weight:600}
+.c[aria-disabled]{background:var(--past);cursor:not-allowed}
+.c.lock,.c.lock[aria-disabled]{background:repeating-linear-gradient(135deg,var(--red) 0 10px,var(--red2) 10px 20px);border-color:rgb(255 255 255/.35);cursor:not-allowed}
+.blk{z-index:2;margin:2px 4px;border-radius:7px;padding:4px 9px;background:var(--bk);color:#fff;border:0;text-align:left;font-size:13px;line-height:1.3;overflow:hidden;display:flex;flex-wrap:wrap;align-content:flex-start;gap:0 8px;box-shadow:0 1px 0 rgb(0 0 0/.15)}
+.blk strong{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.blk span{white-space:nowrap;opacity:.92;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.blk.one{flex-wrap:nowrap;align-items:center}
+.blk.one strong{flex:0 1 auto}
+.blk.one span{flex:1 1 0}
+.blk em{flex:none}
+.blk.dup{background:#000;box-shadow:0 0 0 2px var(--edge)}
+.blk em{font-style:normal;font-weight:600;background:#fff;color:#000;border-radius:4px;padding:0 6px}
+.pr{z-index:1;margin:2px 4px;border:0;border-radius:7px;background:repeating-linear-gradient(135deg,var(--red) 0 10px,var(--red2) 10px 20px);color:#fff;font-size:13px;font-weight:600;padding:5px 9px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;overflow:hidden;line-height:1.3;cursor:not-allowed}
+.pr span{background:#fff;color:var(--red2);border-radius:4px;padding:0 6px}
+.pr small{font-size:13px;font-weight:500}
+.ghost{z-index:3;margin:2px 4px;border-radius:7px;border:2px dashed var(--bk);background:color-mix(in srgb,var(--bk) 16%,transparent);pointer-events:none;padding:4px 9px;font-size:13px;font-weight:600;color:var(--bk)}
+.ghost.bad{background:#000;border:2px solid var(--edge);color:#fff}
+.now{grid-column:2/-1;z-index:4;height:2px;background:var(--ink);pointer-events:none;align-self:start;position:relative}
+.now::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--ink)}
+.hint{color:var(--mute);font-size:14px;margin:10px 0 0}
+.hint .m{display:none}
+.side{display:grid;gap:22px}
+.strip{border-top:2px solid var(--ink);padding-top:12px}
+.strip ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.legend li{display:flex;gap:10px;align-items:center;font-size:15px}
+.sw{width:30px;height:20px;border-radius:5px;flex:none;border:1px solid var(--line)}
+.sw.free{background:var(--cell)}.sw.red{background:var(--bk);border:0}
+.sw.prio{background:repeating-linear-gradient(135deg,var(--red) 0 5px,var(--red2) 5px 10px);border:0}
+.sw.blk{background:#000;border:1.5px solid var(--edge)}.sw.past{background:var(--past)}
+.li{width:100%;text-align:left;border:0;background:var(--steel);border-radius:8px;padding:9px 12px;display:grid;gap:1px;min-height:44px}
+.li b{font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
+.li span{font-size:14px;color:var(--mute)}
+.note{color:var(--mute);font-size:14px}
+.conn{font-size:14px;color:var(--mute);margin:0}
+.scrim{position:fixed;inset:0;background:rgb(0 0 0/.4);z-index:20}
+.drawer{position:fixed;z-index:21;top:0;right:0;bottom:0;width:min(400px,100vw);background:var(--bg);border-left:1px solid var(--line);box-shadow:-12px 0 40px rgb(0 0 0/.18);display:flex;flex-direction:column}
+.dhead{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;background:var(--steel)}
+.dhead h2{margin:0;font-size:22px}
+.dhead button{width:44px;height:44px;border:0;background:transparent;font-size:28px;line-height:1}
+#dBody{padding:20px;overflow-y:auto;flex:1}
+form{display:grid;gap:14px}
+label{display:grid;gap:5px;font-size:14px;font-weight:500}
+input,select{min-height:44px;border:1px solid var(--steel2);border-radius:8px;padding:0 12px;background:var(--cell);font-size:16px;width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chk{display:flex;align-items:center;gap:8px;font-weight:400;font-size:15px}
+.chk input{width:20px;min-height:20px;height:20px;accent-color:var(--bk)}
+.days{display:flex;flex-wrap:wrap;gap:4px 14px}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:14px 0 0;display:grid;gap:12px}
+legend{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;font-size:17px;padding:0 0 4px}
+.row{display:flex;gap:8px}
+.plist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.plist li{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px;padding:6px 0 6px 10px;border-left:4px solid var(--red)}
+.padd{display:grid;gap:12px;background:var(--steel);border-radius:10px;padding:14px}
+.primary,.secondary,.danger,.ghostbtn{min-height:44px;border-radius:8px;padding:0 16px;font-weight:600;border:0}
+.primary{background:var(--bk);color:#fff}
+.primary:disabled{background:var(--steel2);color:var(--mute);cursor:not-allowed}
+.secondary{background:var(--ink);color:var(--bg)}
+.danger{background:transparent;border:2px solid var(--red);color:var(--red);width:100%}
+.danger.armed{background:var(--red);color:#fff}
+.ghostbtn{background:transparent;border:1px solid var(--steel2);font-weight:500;flex:none}
+.check{border-radius:8px;padding:10px 12px;font-size:14px;font-weight:500}
+.check.ok{background:var(--bksoft);color:var(--ink)}
+.check.bad{background:#000;color:#fff;box-shadow:0 0 0 2px var(--edge)}
+.err{color:var(--red);font-size:14px;font-weight:600;margin:0}
+.bar{height:8px;border-radius:4px;background:var(--steel);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--bk);transition:width .2s}
+input[type=file]{padding:9px 10px;font-size:15px}
+.err:empty{display:none}
+.lognav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.lognav b{font-size:16px}
+.loglist{list-style:none;margin:0 0 16px;padding:0}
+.loglist li{display:grid;gap:3px;padding:10px 0;border-bottom:1px solid var(--line)}
+.logh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px}
+.logh time{font-variant-numeric:tabular-nums;color:var(--mute)}
+.loglist p{margin:0;font-size:14px;overflow-wrap:anywhere}
+.badge{font-size:13px;font-weight:600;padding:0 7px;border-radius:4px;background:var(--steel);white-space:nowrap}
+.badge.criou{background:var(--bk);color:#fff}.badge.bad{background:#000;color:#fff;box-shadow:0 0 0 1px var(--edge)}
+.cfgtop{display:flex;flex-wrap:wrap;gap:8px}
+.dl{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;margin:0 0 18px}
+.dl dt{color:var(--mute);font-size:14px}.dl dd{margin:0;font-weight:500}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:500;opacity:0;pointer-events:none;z-index:30;transition:opacity .2s,transform .2s;max-width:calc(100vw - 32px)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(min-width:1200px){body.dopen .main{padding-right:420px}body.dopen .layout{grid-template-columns:minmax(0,1fr)}body.dopen .side{display:none}}
+@media(min-width:961px){.scrim{display:none}}
+@media(max-width:960px){.layout{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
+@media(max-width:600px){.hint .m{display:inline}.wx{display:none}.nav #pick{flex:1 1 130px}.nav #cfgBtn{flex:1 1 100%}.drawer{top:auto;width:100%;max-height:88vh;border-radius:16px 16px 0 0;border-left:0}.nav{width:100%}.nav #pick{flex:1}.week{grid-template-columns:repeat(7,minmax(58px,1fr))}.wd{padding:8px 8px 10px}.wd b{font-size:20px}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div class="titlerow">
+      <div>
+        <h1>Agendamentos das Salas de Reunião</h1>
+        <p id="sum" class="sum">Carregando agenda…</p>
+      </div>
+      <div class="nav">
+        <button id="prev" class="arrow" type="button" aria-label="Dia anterior">‹</button>
+        <button id="today" type="button">Hoje</button>
+        <button id="next" class="arrow" type="button" aria-label="Próximo dia">›</button>
+        <input type="date" id="pick" aria-label="Escolher data">
+        <button id="cfgBtn" type="button" hidden>Configurar sistema de agendamento</button>
+      </div>
+    </div>
+    <div id="week" class="week" role="tablist" aria-label="Dias da semana"></div>
+  </div>
+</header>
+<main class="band main">
+  <div class="wrap layout">
+    <section aria-label="Agenda do dia">
+      <div id="alerts"></div>
+      <div class="gridwrap"><div id="grid" class="grid"></div></div>
+      <p class="hint">Clique num horário livre para agendar. Clique num bloco para ver os detalhes ou cancelar.<span class="m"> Deslize a grade para o lado para ver todas as salas.</span></p>
+    </section>
+    <aside class="side">
+      <div class="strip">
+        <h2>Legenda</h2>
+        <ul class="legend">
+          <li><i class="sw free"></i>Livre</li>
+          <li><i class="sw red"></i>Agendado</li>
+          <li><i class="sw prio"></i>Prioridade (horário travado)</li>
+          <li><i class="sw blk"></i>Duplicidade: mesma sala, dia e horário</li>
+          <li><i class="sw past"></i>Passado ou sem expediente</li>
+        </ul>
+      </div>
+      <div class="strip"><h2>Meus agendamentos da semana</h2><ul id="mine"></ul></div>
+      <div class="strip"><h2>Dias prioritários</h2><ul id="prios"></ul></div>
+      <p id="conn" class="conn"></p>
+    </aside>
+  </div>
+</main>
+<div id="scrim" class="scrim" hidden></div>
+<aside id="drawer" class="drawer" hidden role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="dhead"><h2 id="dTitle"></h2><button id="dClose" type="button" aria-label="Fechar">×</button></div>
+  <div id="dBody"></div>
+</aside>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module">
+// =====================================================================
+//  CONFIGURAÇÃO DO FIREBASE
+//  Console do Firebase → ⚙ Configurações do projeto → Seus apps → app Web.
+//  Copie o objeto firebaseConfig e cole aqui no lugar deste.
+//  Essas chaves não são senha: quem protege os dados são as regras
+//  do arquivo firestore.rules (publique-as no Console → Firestore → Regras).
+// =====================================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBIXCGSKzHD35lcAnmx-Y7jaizcfMKKuKw",
+  authDomain: "agenda-salas-fc65d.firebaseapp.com",
+  projectId: "agenda-salas-fc65d",
+  storageBucket: "agenda-salas-fc65d.firebasestorage.app",
+  messagingSenderId: "336048656764",
+  appId: "1:336048656764:web:d9a7708b0a14b6edbf94f9",
+  measurementId: "G-XGDL1MTZV5"
+};
+// Versão do Firebase Web SDK (modular) carregada da CDN oficial do Google.
+const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
+// =====================================================================
+
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const HM = /^\d\d:\d\d$/;
+const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const toHM = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const today = () => iso(new Date());
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const DOW = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+const DOWs = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const DOWL = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+const MON = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const fmtLong = s => { const d = parse(s); return DOWL[d.getDay()] + ', ' + d.getDate() + ' de ' + MON[d.getMonth()]; };
+const fmtShort = s => { const d = parse(s); return DOWs[d.getDay()] + ' ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1); };
+const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+
+const PR = (id, weekday, start, end, label) => ({id, kind:'weekly', date:'', weekday, room:'s-de-reuniao-1', start, end, label});
+const DEFAULTS = { rooms: [{id:'s-de-reuniao-1',name:'Sala de Reunião 1'},{id:'s-mente-em-producao',name:'Sala mente em produção'}],
+  open:'08:00', close:'20:30', step:30, workdays:[1,2,3,4,5],
+  priority:[PR('d1',1,'08:30','09:30','Weekly Suporte DC'), PR('d2',1,'09:30','11:00','Weekly Huddle'), PR('d3',4,'10:00','12:00','Reunião do Comitê de Risco'),
+    PR('d4',5,'08:30','09:30','Weekly Suporte DC'), PR('d5',5,'09:30','11:00','Weekly Huddle'), PR('d6',5,'10:00','12:00','Reunião do Comitê de Risco')] };
+let cfg = structuredClone(DEFAULTS);
+let day = today();
+const byDate = {}, loaded = {}, subs = {};
+let weekKey = '', myId = null, myName = '', unlocked = false, canWrite = true;
+const isAdmin = true; // o botão "Configurar sistema de agendamento" aparece para todos; a senha decide quem entra
+// Firestore (preenchidos em init() depois de carregar o SDK modular)
+let fs = null, doc, collection, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, runTransaction, writeBatch;
+const NAME_KEY = 'agendaSalas.nome';
+try { myName = localStorage.getItem(NAME_KEY) || ''; } catch (e) {}
+const rememberName = n => { if (!n) return; myName = n; try { localStorage.setItem(NAME_KEY, n); } catch (e) {} };
+const localLogs = [];
+let draft = null, mode = '', wc = null;
+const tabId = 'tab-' + Math.random().toString(36).slice(2);
+
+function normCfg(d) {
+  const c = structuredClone(DEFAULTS);
+  if (!d || typeof d !== 'object') return c;
+  if (Array.isArray(d.rooms)) { const r = d.rooms.filter(x => x && x.id && x.name).map(x => ({id:String(x.id), name:String(x.name)})); if (r.length) c.rooms = r; }
+  if (HM.test(d.open)) c.open = d.open;
+  if (HM.test(d.close)) c.close = d.close;
+  if ([15,30,60].includes(d.step)) c.step = d.step;
+  if (Array.isArray(d.workdays)) c.workdays = d.workdays.filter(n => Number.isInteger(n) && n >= 0 && n < 7);
+  if (Array.isArray(d.priority)) c.priority = d.priority.filter(p => p && typeof p === 'object').map((p, i) => ({
+    id: String(p.id || 'p' + i), kind: p.kind === 'weekly' ? 'weekly' : 'date', date: String(p.date || ''),
+    weekday: Math.min(6, Math.max(0, Number(p.weekday) || 0)), room: String(p.room || 'all'),
+    start: HM.test(p.start) ? p.start : '', end: HM.test(p.end) ? p.end : '', label: String(p.label || 'Prioridade') }));
+  if (toMin(c.close) <= toMin(c.open)) { c.open = DEFAULTS.open; c.close = DEFAULTS.close; }
+  return c;
+}
+function normB(id, d) {
+  if (!d) return null;
+  const b = { id, room:String(d.room || ''), start:String(d.start || ''), end:String(d.end || ''), title:String(d.title || ''), resp:String(d.resp || ''), emp:String(d.emp || ''), owner:String(d.owner || ''), created:String(d.created || '') };
+  return HM.test(b.start) && HM.test(b.end) && toMin(b.end) > toMin(b.start) ? b : null;
+}
+const roomIdx = id => cfg.rooms.findIndex(r => r.id === id);
+// A booking whose room no longer exists but is a numbered variant of a configured room
+// (e.g. "s-mente-em-producao-1" when the room is now "Sala Mente em Produção") is shown in that room.
+const slugKey = name => NZ(name).replace(/^SALA\s+/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+function canonRoom(id) {
+  if (roomIdx(id) >= 0) return id;
+  const base = String(id).replace(/^s-/, '').replace(/-\d+$/, '');
+  const r = base && cfg.rooms.find(x => slugKey(x.name) === base);
+  return r ? r.id : id;
+}
+const canonList = list => list.map(b => { const c = canonRoom(b.room); return c === b.room ? b : { ...b, room: c, origRoom: b.room }; });
+const rawByDate = {};
+
+function refold() { for (const dt in rawByDate) byDate[dt] = canonList(rawByDate[dt]); }
+const roomName = (id, c = cfg) => (c.rooms.find(r => r.id === id) || {}).name || 'Sala removida';
+const isWork = dt => cfg.workdays.includes(parse(dt).getDay());
+const dayList = dt => (byDate[dt] || []).filter(b => roomIdx(b.room) >= 0);
+const overlaps = (a, b) => toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
+
+function prioBlocks(dt, roomId) {
+  const wd = parse(dt).getDay(), o = toMin(cfg.open), c = toMin(cfg.close);
+  return cfg.priority.filter(p => (p.room === 'all' || p.room === roomId || canonRoom(p.room) === roomId) && (p.kind === 'weekly' ? p.weekday === wd : p.date === dt))
+    .map(p => { const whole = !p.start || !p.end; return {...p, whole, s: whole ? o : Math.max(toMin(p.start), o), e: whole ? c : Math.min(toMin(p.end), c)}; })
+    .filter(p => p.e > p.s);
+}
+function analyze(dt, list = byDate[dt] || []) {
+  const conf = new Map();
+  for (const r of cfg.rooms) {
+    const bs = list.filter(b => b.room === r.id);
+    const pr = prioBlocks(dt, r.id);
+    bs.forEach((a, i) => {
+      for (let j = i + 1; j < bs.length; j++) if (overlaps(a, bs[j])) { conf.set(a.id, 'dup'); conf.set(bs[j].id, 'dup'); }
+      if (!conf.has(a.id) && pr.some(p => p.s < toMin(a.end) && toMin(a.start) < p.e)) conf.set(a.id, 'prio');
+    });
+  }
+  return conf;
+}
+function lanes(bs) {
+  const ends = [], map = new Map();
+  for (const b of bs) { let l = ends.findIndex(e => e <= toMin(b.start)); if (l < 0) { l = ends.length; ends.push(0); } ends[l] = toMin(b.end); map.set(b.id, l); }
+  return { map, n: ends.length };
+}
+function weekDates(s) { const wd = (parse(s).getDay() + 6) % 7, mon = addDays(s, -wd); return [0,1,2,3,4,5,6].map(i => addDays(mon, i)); }
+const span = (s, e) => { const o = toMin(cfg.open), st = cfg.step; return [2 + Math.floor((s - o) / st), 2 + Math.ceil((e - o) / st)]; };
+const isPastSlot = (dt, m) => dt < today() || (dt === today() && m + cfg.step <= nowMin());
+
+function checkDraft(d) {
+  const s = toMin(d.start), e = toMin(d.end);
+  if (!d.date) return {bad:true, msg:'Escolha a data.'};
+  if (e <= s) return {bad:true, msg:'O horário final precisa ser depois do inicial.'};
+  if (isPastSlot(d.date, s)) return {bad:true, msg:'Esse horário já passou.'};
+  if (!isWork(d.date)) return {bad:true, msg:'Dia sem expediente.'};
+  const p = prioBlocks(d.date, d.room).find(p => p.s < e && s < p.e);
+  if (p) return {bad:true, msg:`Horário prioritário: ${p.label} (${p.whole ? 'dia inteiro' : toHM(p.s) + '–' + toHM(p.e)}). Não pode ser agendado.`};
+  const b = (byDate[d.date] || []).find(b => b.room === d.room && overlaps(b, d));
+  if (b) return {bad:true, msg:`Já está marcado: ${b.start}–${b.end}, ${b.title} (${b.resp}). Escolha outro horário ou outra sala.`};
+  return {bad:false, msg:`Livre: ${roomName(d.room)}, ${d.start}–${d.end}.`};
+}
+
+/* ---------- data ---------- */
+function syncSubs() {
+  const dates = weekDates(day);
+  if (dates[0] === weekKey) return;
+  weekKey = dates[0];
+  if (!fs || !myId) return;
+  for (const k of Object.keys(subs)) if (!dates.includes(k)) { subs[k](); delete subs[k]; }
+  dates.forEach(dt => { if (!subs[dt]) listen(dt); });
+}
+function listen(dt) {
+  const timer = setTimeout(() => { if (!loaded[dt]) setConn('Ainda conectando… a agenda pode estar desatualizada.'); }, 10000);
+  subs[dt] = onSnapshot(collection(fs, 'days', dt, 'bookings'), snap => {
+    rawByDate[dt] = snap.docs.map(d => normB(d.id, d.data())).filter(Boolean); byDate[dt] = canonList(rawByDate[dt]);
+    if (!snap.metadata.fromCache) { loaded[dt] = true; clearTimeout(timer); setConn(''); }
+    render();
+  }, err => { clearTimeout(timer); delete subs[dt]; setConn('Não foi possível carregar a agenda agora (' + err.code + '). Recarregue a página.'); });
+}
+function errMsg(err) {
+  const c = String((err && err.code) || '').replace(/^firestore\//, '');
+  if (!c && err instanceof Error) return err.message;
+  if (c === 'permission-denied') return 'Sem permissão para isso. Se você é administrador, entre em Configurar sistema de agendamento com a senha.';
+  if (c === 'resource-exhausted') return 'Muitas ações seguidas ou cota do Firebase atingida. Aguarde um pouco e tente de novo.';
+  if (c === 'unavailable' || c === 'deadline-exceeded') return 'Sem conexão com o servidor agora. Verifique a internet e tente de novo.';
+  if (c === 'unauthenticated') return 'Não foi possível entrar no sistema. Recarregue a página.';
+  return (err && err.message) || 'Não foi possível salvar agora. Tente de novo.';
+}
+async function save(d) {
+  const chk = checkDraft(d);
+  if (chk.bad) throw new Error(chk.msg);
+  const body = { room:d.room, start:d.start, end:d.end, title:d.title, resp:d.resp, emp:d.emp, owner: myId || tabId, created: new Date().toISOString() };
+  if (!fs) { (byDate[d.date] ||= []).push({ id:'l' + Date.now(), ...body }); return; }
+  if (!myId) throw new Error('Ainda conectando ao sistema. Tente de novo em alguns segundos.');
+  // Cada sala/dia tem um contador em locks/{data}_{sala}. Quem agenda confere as reservas com o
+  // contador num valor e grava a reserva numa transação que só passa se o contador não mudou.
+  // Se outra pessoa gravou no meio, a transação falha, a lista é lida de novo e a duplicidade aparece.
+  const lockRef = doc(fs, 'locks', d.date + '_' + d.room), col = collection(fs, 'days', d.date, 'bookings');
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const l0 = await getDoc(lockRef), seq0 = l0.exists() ? Number(l0.data().seq) || 0 : 0;
+    const snap = await getDocs(col);
+    const hit = canonList(snap.docs.map(x => normB(x.id, x.data())).filter(Boolean)).find(b => b.room === d.room && overlaps(b, d));
+    if (hit) throw new Error(`Esse horário acabou de ser marcado: ${hit.start}–${hit.end}, ${hit.title} (${hit.resp}).`);
+    const pz = prioBlocks(d.date, d.room).find(p => p.s < toMin(d.end) && toMin(d.start) < p.e);
+    if (pz) throw new Error(`Horário de prioridade: ${pz.label} (${pz.whole ? 'dia inteiro' : toHM(pz.s) + '–' + toHM(pz.e)}). Não pode ser agendado.`);
+    try {
+      await runTransaction(fs, async tx => {
+        const l = await tx.get(lockRef), seq = l.exists() ? Number(l.data().seq) || 0 : 0;
+        if (seq !== seq0) throw new Error('RETRY');
+        tx.set(lockRef, { seq: seq + 1, at: new Date().toISOString() });
+        tx.set(doc(col), body);
+      });
+      return;
+    } catch (e) {
+      if (e && e.message === 'RETRY') { await sleep(150 + Math.random() * 300); continue; }
+      throw e;
+    }
+  }
+  throw new Error('Muitas pessoas agendando esta sala agora. Tente de novo em alguns segundos.');
+}
+async function cancelBk(dt, id) {
+  if (!fs) { byDate[dt] = (byDate[dt] || []).filter(b => b.id !== id); render(); return; }
+  await deleteDoc(doc(fs, 'days', dt, 'bookings', id));
+}
+
+/* ---------- render ---------- */
+function render() { renderWeek(); renderHead(); renderAlerts(); renderGrid(); renderSide(); }
+function setConn(t) { $('#conn').textContent = t; }
+function renderHead() {
+  const n = dayList(day).length, cf = analyze(day).size;
+  $('#sum').textContent = fmtLong(day) + ' · ' + (n ? plural(n, 'agendamento', 'agendamentos') : 'nenhum agendamento') + (cf ? ' · ' + cf + ' em conflito' : '');
+  $('#pick').value = day;
+  $('#cfgBtn').hidden = !isAdmin;
+}
+function renderWeek() {
+  const t = today();
+  $('#week').innerHTML = weekDates(day).map(dt => {
+    const d = parse(dt), n = dayList(dt).length, cf = analyze(dt).size, off = !isWork(dt);
+    const pr = cfg.rooms.some(r => prioBlocks(dt, r.id).length);
+    return `<button class="wd${off ? ' off' : ''}" type="button" role="tab" aria-selected="${dt === day}" data-day="${dt}">
+      <small>${DOWs[d.getDay()]}${dt === t ? ' · hoje' : ''}</small><b>${d.getDate()}</b>
+      <span class="wmeta">${cf ? '<i class="dot k" title="Conflito"></i>' : ''}${pr ? '<i class="dot p" title="Prioritário"></i>' : ''}${n ? n + '<span class="wx"> agend.</span>' : '<span class="wx">' + (off ? 'fechado' : pr ? 'prioridade' : 'livre') + '</span>'}</span></button>`;
+  }).join('');
+}
+function renderAlerts() {
+  const out = [];
+  if (!canWrite) out.push('<div class="banner">Não foi possível conectar ao sistema para agendar. Veja a mensagem no fim da página e recarregue.</div>');
+  if (!isWork(day)) out.push('<div class="banner">Sem expediente neste dia.</div>');
+  const pr = [];
+  cfg.rooms.forEach(r => prioBlocks(day, r.id).forEach(p => { if (!pr.some(x => x.id === p.id)) pr.push(p); }));
+  if (pr.length) out.push(`<div class="banner prio"><b>Dia prioritário</b><span>${pr.map(p => esc(p.label) + ' (' + esc(p.room === 'all' ? 'todas as salas' : roomName(p.room)) + ', ' + (p.whole ? 'dia inteiro' : toHM(p.s) + '–' + toHM(p.e)) + ')').join(' · ')}. Esses horários estão reservados e não podem ser agendados.</span></div>`);
+  const cf = analyze(day).size;
+  if (cf) out.push(`<div class="banner dup"><b>${plural(cf, 'agendamento em conflito', 'agendamentos em conflito')}</b><span>Duplicidade: mesma sala, dia e horário (ou por cima de um horário de prioridade). Clique no bloco preto para resolver.</span></div>`);
+  $('#alerts').innerHTML = out.join('');
+}
+function roomStatus(id, list) {
+  const mine = list.filter(b => b.room === id).sort((a, b) => toMin(a.start) - toMin(b.start));
+  const allDay = prioBlocks(day, id).some(p => p.whole);
+  if (allDay) return ['Reservada (prioridade)', 'prio'];
+  const pz = prioBlocks(day, id).sort((a, b) => a.s - b.s);
+  if (day !== today()) {
+    const mg = []; pz.forEach(p => { const l = mg[mg.length - 1]; if (l && p.s <= l.e) l.e = Math.max(l.e, p.e); else mg.push({ s: p.s, e: p.e }); });
+    if (pz.length) return ['Prioridade ' + mg.map(p => toHM(p.s) + '–' + toHM(p.e)).join(', ') + (mine.length ? ' · ' + plural(mine.length, 'agendamento', 'agendamentos') : ''), 'prio'];
+    return [mine.length ? plural(mine.length, 'agendamento', 'agendamentos') : 'Livre o dia todo', ''];
+  }
+  const n = nowMin();
+  const p = pz.find(p => p.s <= n && n < p.e);
+  if (p) return ['Prioridade até ' + toHM(Math.max(...pz.filter(q => q.s <= p.e).map(q => q.e))), 'prio'];
+  const cur = mine.find(b => toMin(b.start) <= n && n < toMin(b.end));
+  if (cur) return ['Ocupada até ' + cur.end, 'busy'];
+  const next = [...mine.map(b => toMin(b.start)), ...pz.map(q => q.s)].filter(t => t > n).sort((a, b) => a - b)[0];
+  return [next != null ? 'Livre até ' + toHM(next) : 'Livre agora', ''];
+}
+function renderGrid() {
+  const g = $('#grid'), o = toMin(cfg.open), c = toMin(cfg.close), st = cfg.step, R = cfg.rooms;
+  const rows = Math.ceil((c - o) / st), list = byDate[day] || [], conf = analyze(day);
+  const isToday = day === today(), nm = nowMin(), off = !isWork(day), PZ = R.map(r => prioBlocks(day, r.id));
+  g.style.setProperty('--n', R.length);
+  g.style.setProperty('--rh', st === 15 ? '26px' : st === 60 ? '52px' : '32px');
+  g.style.gridTemplateColumns = `64px repeat(${R.length},minmax(150px,1fr))`;
+  g.style.gridTemplateRows = `auto repeat(${rows},var(--rh))`;
+  let h = '<div class="rh corner" style="grid-column:1;grid-row:1"></div>';
+  R.forEach((r, i) => { const [txt, cls] = roomStatus(r.id, list); h += `<div class="rh" style="grid-column:${i + 2};grid-row:1"><strong>${esc(r.name)}</strong><small class="${cls}">${esc(txt)}</small></div>`; });
+  for (let k = 0; k < rows; k++) {
+    const m = o + k * st, full = m % 60 === 0;
+    h += `<div class="tl${full ? '' : ' half'}" style="grid-column:1;grid-row:${k + 2}">${full || st >= 60 ? toHM(m) : ''}</div>`;
+    const dis = off || !canWrite || isPastSlot(day, m);
+    R.forEach((r, i) => {
+      const lk = PZ[i].find(p => p.s < m + st && m < p.e);
+      h += `<button type="button" class="c${full ? '' : ' half'}${lk ? ' lock' : ''}" style="grid-column:${i + 2};grid-row:${k + 2}" data-room="${esc(r.id)}" data-m="${m}"${lk ? ` data-prio="${esc(lk.id)}"` : ''}${dis || lk ? ' aria-disabled="true" tabindex="-1"' : ''} aria-label="${esc(r.name)}, ${toHM(m)}${lk ? ', prioridade: ' + esc(lk.label) : ''}"></button>`;
+    });
+  }
+  R.forEach((r, i) => { const ps = prioBlocks(day, r.id).sort((x, y) => x.s - y.s), ends = [], ln = new Map();
+    ps.forEach(p => { let l = ends.findIndex(e => e <= p.s); if (l < 0) { l = ends.length; ends.push(0); } ends[l] = p.e; ln.set(p.id, l); });
+    ps.forEach(p => {
+    const [a, z] = span(p.s, p.e), n = ends.length, ov = n > 1 && ps.some(q => q !== p && q.s < p.e && p.s < q.e);
+    const sty = ov ? `;width:${(100 / n).toFixed(3)}%;margin-left:${(ln.get(p.id) * 100 / n).toFixed(3)}%` : '';
+    h += `<button type="button" class="pr" style="grid-column:${i + 2};grid-row:${a}/${z}${sty}" data-prio="${esc(p.id)}"><span>Prioridade</span>${esc(p.label)}<small>${p.whole ? 'Dia inteiro' : toHM(p.s) + '–' + toHM(p.e)}</small></button>`;
+  }); });
+  R.forEach((r, i) => {
+    const bs = list.filter(b => b.room === r.id).sort((a, b) => toMin(a.start) - toMin(b.start) || a.created.localeCompare(b.created));
+    const L = lanes(bs);
+    bs.forEach(b => {
+      const s = toMin(b.start), e = toMin(b.end);
+      if (e <= o || s >= c) return;
+      const [a, z] = span(Math.max(s, o), Math.min(e, c)), cf = conf.get(b.id), ln = L.map.get(b.id);
+      const sty = cf === 'dup' && L.n > 1 ? `;width:calc(${(100 / L.n).toFixed(3)}% - 6px);margin-left:calc(${(ln * 100 / L.n).toFixed(3)}% + 3px)` : '';
+      h += `<button type="button" class="blk${cf ? ' dup' : ''}${z - a === 1 ? ' one' : ''}" style="grid-column:${i + 2};grid-row:${a}/${z}${sty}" data-bk="${esc(b.id)}">${cf ? '<em>Conflito</em>' : ''}<strong>${esc(b.title)}</strong><span>${esc(b.start)}–${esc(b.end)} · ${esc(b.resp)}</span></button>`;
+    });
+  });
+  if (draft && draft.date === day && mode === 'book') {
+    const i = roomIdx(draft.room), s = toMin(draft.start), e = toMin(draft.end);
+    if (i >= 0 && e > s) { const [a, z] = span(Math.max(s, o), Math.min(e, c)), bad = checkDraft(draft).bad;
+      h += `<div class="ghost${bad ? ' bad' : ''}" style="grid-column:${i + 2};grid-row:${a}/${z}">${bad ? 'Indisponível' : 'Novo'}</div>`; }
+  }
+  if (isToday && nm >= o && nm < c) { const k = Math.floor((nm - o) / st), f = ((nm - o) % st) / st; h += `<div class="now" style="grid-row:${k + 2};margin-top:calc(var(--rh) * ${f.toFixed(3)})"></div>`; }
+  g.innerHTML = h;
+}
+function prioText(p, c = cfg) {
+  const when = p.kind === 'weekly' ? ([0, 6].includes(p.weekday) ? 'Todo ' : 'Toda ') + DOW[p.weekday] : fmtShort(p.date);
+  return `${when} · ${p.room === 'all' ? 'Todas as salas' : roomName(p.room, c)} · ${p.start && p.end ? p.start + '–' + p.end : 'Dia inteiro'}`;
+}
+function renderSide() {
+  const t = today(), nm = nowMin(), me = myId || tabId, mine = [];
+  for (const dt of weekDates(day)) for (const b of dayList(dt)) if (b.owner === me && (dt > t || (dt === t && toMin(b.end) > nm))) mine.push({...b, date: dt});
+  mine.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  $('#mine').innerHTML = mine.length ? mine.map(b => `<li><button type="button" class="li" data-go="${esc(b.date)}" data-bk="${esc(b.id)}"><b>${esc(fmtShort(b.date))} · ${esc(b.start)}–${esc(b.end)}</b><span>${esc(roomName(b.room))} — ${esc(b.title)}</span></button></li>`).join('') : '<li class="note">Nenhum agendamento seu nesta semana.</li>';
+  const ps = cfg.priority.filter(p => p.kind === 'weekly' || p.date >= t).sort((a, b) => (a.kind === 'weekly' ? '0' + ((a.weekday + 6) % 7) : '1' + a.date).localeCompare(b.kind === 'weekly' ? '0' + ((b.weekday + 6) % 7) : '1' + b.date));
+  $('#prios').innerHTML = ps.length ? ps.map(p => `<li><button type="button" class="li" ${p.kind === 'date' ? `data-go="${esc(p.date)}"` : `data-wd="${p.weekday}"`}><b>${esc(prioText(p))}</b><span>${esc(p.label)}</span></button></li>`).join('') : '<li class="note">Nenhum dia prioritário cadastrado.</li>';
+}
+
+/* ---------- drawer ---------- */
+function showDrawer(title, html, m, focusSel) {
+  mode = m; $('#dTitle').textContent = title; $('#dBody').innerHTML = html;
+  $('#drawer').hidden = false; $('#scrim').hidden = false; document.body.classList.add('dopen');
+  setTimeout(() => { const f = focusSel && $(focusSel); (f || $('#dClose')).focus(); }, 30);
+}
+function closeDrawer() {
+  $('#drawer').hidden = true; $('#scrim').hidden = true; document.body.classList.remove('dopen');
+  mode = ''; draft = null; renderGrid();
+}
+function timeOpts(from, to, sel) { let h = ''; for (let m = from; m <= to; m += cfg.step) h += `<option${toHM(m) === sel ? ' selected' : ''}>${toHM(m)}</option>`; return h; }
+function openBook(room, m) {
+  const keep = mode === 'book' && draft ? {title: draft.title, resp: draft.resp, emp: draft.emp} : {title: '', resp: myName, emp: ''};
+  const st = cfg.step, close = toMin(cfg.close);
+  draft = {room, date: day, start: toHM(m), end: toHM(Math.min(m + Math.max(60, st), close)), ...keep};
+  if (checkDraft(draft).bad && !checkDraft({...draft, end: toHM(m + st)}).bad) draft.end = toHM(m + st);
+  const o = toMin(cfg.open);
+  showDrawer('Novo agendamento', `<form id="bf">
+    <label>Sala<select id="fRoom">${cfg.rooms.map(r => `<option value="${esc(r.id)}"${r.id === room ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+    <label>Data<input type="date" id="fDate" value="${day}" min="${today()}" required></label>
+    <div class="two"><label>Início<select id="fStart">${timeOpts(o, close - st, draft.start)}</select></label>
+    <label>Fim<select id="fEnd">${timeOpts(m + st, close, draft.end)}</select></label></div>
+    <label>Pauta<input id="fTitle" maxlength="100" required placeholder="Ex.: Weekly execução" value="${esc(draft.title)}"></label>
+    <div class="two"><label>Responsável<input id="fResp" maxlength="60" required placeholder="Seu nome" value="${esc(draft.resp)}"></label>
+    <label>Empresa<input id="fEmp" maxlength="80" required placeholder="Ex.: In-Haus" value="${esc(draft.emp)}"></label></div>
+    <div id="fCheck" class="check" role="status"></div>
+    <button type="submit" class="primary" id="fSave">Agendar</button></form>`, 'book', draft.title ? '#fSave' : '#fTitle');
+  const f = $('#bf');
+  f.addEventListener('input', e => {
+    const id = e.target.id;
+    draft.room = $('#fRoom').value; draft.start = $('#fStart').value;
+    draft.title = $('#fTitle').value; draft.resp = $('#fResp').value; draft.emp = $('#fEmp').value;
+    if (id === 'fStart') { const s = toMin(draft.start); let en = toMin($('#fEnd').value); if (en <= s) en = s + cfg.step; $('#fEnd').innerHTML = timeOpts(s + cfg.step, toMin(cfg.close), toHM(en)); }
+    draft.end = $('#fEnd').value;
+    if (id === 'fDate' && $('#fDate').value) { draft.date = $('#fDate').value; if (draft.date !== day) { day = draft.date; syncSubs(); render(); } }
+    updCheck();
+    if (!['fTitle', 'fResp', 'fEmp'].includes(id)) renderGrid();
+  });
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('#fSave'), d = {...draft, title: draft.title.trim(), resp: draft.resp.trim(), emp: draft.emp.trim()};
+    if (!d.title || !d.resp || !d.emp) { setCheck(true, 'Preencha a pauta, o responsável e a empresa.'); return; }
+    btn.disabled = true; btn.textContent = 'Agendando…';
+    try { await save(d); rememberName(d.resp); toast(`Agendado: ${roomName(d.room)}, ${d.start}–${d.end}`); logAct('criou', bkText(d, d.date)); closeDrawer(); render(); }
+    catch (err) { const m = errMsg(err); btn.textContent = 'Agendar'; renderGrid(); setCheck(true, m); btn.disabled = false; logAct('erro', 'Não conseguiu agendar ' + bkText(d, d.date) + '. Motivo: ' + m, false); }
+  });
+  updCheck();
+}
+function setCheck(bad, msg) { const el = $('#fCheck'); if (!el) return; el.className = 'check ' + (bad ? 'bad' : 'ok'); el.textContent = msg; }
+function updCheck() { if (!draft) return; const r = checkDraft(draft); setCheck(r.bad, r.msg); $('#fSave').disabled = r.bad || !canWrite; }
+
+function openView(id, dt = day) {
+  const b = (byDate[dt] || []).find(x => x.id === id);
+  if (!b) return;
+  const cf = analyze(dt).get(id), canDel = canWrite && (unlocked || b.owner === (myId || tabId));
+  let h = `<dl class="dl"><dt>Sala</dt><dd>${esc(roomName(b.room))}</dd><dt>Data</dt><dd>${esc(fmtLong(dt))}</dd><dt>Horário</dt><dd>${esc(b.start)}–${esc(b.end)}</dd><dt>Pauta</dt><dd>${esc(b.title)}</dd><dt>Responsável</dt><dd>${esc(b.resp)}</dd>${b.emp ? `<dt>Empresa</dt><dd>${esc(b.emp)}</dd>` : ''}</dl>`;
+  if (cf === 'dup') {
+    const others = (byDate[dt] || []).filter(x => x.id !== id && x.room === b.room && overlaps(x, b));
+    h += `<div class="check bad" style="margin-bottom:16px">Conflito: o mesmo horário também foi marcado por ${others.map(x => esc(x.resp) + ' (' + esc(x.start) + '–' + esc(x.end) + ', ' + esc(x.title) + ')').join(' e ')}. Um dos agendamentos precisa ser cancelado.</div>`;
+  } else if (cf === 'prio') {
+    h += '<div class="check bad" style="margin-bottom:16px">Conflito: este agendamento cai num horário prioritário. Ele precisa ser cancelado ou remarcado.</div>';
+  }
+  h += canDel ? '<button type="button" class="danger" id="del">Cancelar agendamento</button><p id="dErr" class="err"></p>' : '<p class="note">Só quem marcou pode cancelar. Para cancelar a reserva de outra pessoa, entre em Configurar sistema de agendamento.</p>';
+  showDrawer(cf ? 'Agendamento em conflito' : 'Agendamento', h, 'view');
+  const del = $('#del');
+  if (del) del.addEventListener('click', async () => {
+    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.textContent = 'Clique de novo para confirmar'; return; }
+    del.disabled = true;
+    try { await cancelBk(dt, id); toast('Agendamento cancelado.'); logAct('cancelou', bkText(b, dt)); closeDrawer(); render(); }
+    catch (err) { const m = errMsg(err); del.disabled = false; $('#dErr').textContent = m; logAct('erro', 'Não conseguiu cancelar ' + bkText(b, dt) + '. Motivo: ' + m, false); }
+  });
+}
+function openPrio(pid) {
+  const p = cfg.priority.find(x => x.id === pid);
+  if (!p) return;
+  showDrawer('Horário prioritário', `<div class="banner prio" style="display:grid"><b>${esc(p.label)}</b><span>${esc(prioText(p))}</span></div>
+    <p>Este horário está reservado e ninguém consegue agendar por cima. ${isAdmin ? 'Para mudar, use Configurar sistema de agendamento.' : 'Fale com o responsável pelo sistema se precisar mudar.'}</p>
+    ${isAdmin ? '<button type="button" class="secondary" id="goCfg">Configurar sistema de agendamento</button>' : ''}`, 'prio');
+  const g = $('#goCfg'); if (g) g.addEventListener('click', openGate);
+}
+
+function cfgForm() {
+  const wds = [1,2,3,4,5,6,0];
+  return `<form id="cf">
+  ${unlocked ? '<div class="cfgtop"><button type="button" class="secondary" id="logBtn">Ver histórico de alterações</button><button type="button" class="ghostbtn" id="lockBtn">Sair e bloquear</button></div>' : ''}
+  <fieldset${unlocked ? '' : ' style="border-top:0;padding-top:0"'}><legend>${unlocked ? 'Senha de administrador' : 'Primeiro acesso: crie a senha de administrador'}</legend>
+    <p class="note" style="margin:0" id="pwState">${esc(pwState)}</p>
+    <p class="note" style="margin:0">${unlocked ? 'Quem souber a senha consegue configurar salas e prioridades, importar a planilha, ver o histórico e cancelar reservas de outras pessoas. Ao trocar a senha, os outros computadores saem do modo administrador.' : 'Ainda não existe senha. Quem criar a senha agora vira administrador. Depois disso, a senha passa a ser pedida para abrir esta tela.'}</p>
+    <label>Seu nome<input id="pwName" autocomplete="username" maxlength="60" value="${esc(myName)}" placeholder="Aparece no histórico"></label>
+    <div class="two"><label>${unlocked ? 'Nova senha' : 'Senha'}<input type="password" id="pw1" autocomplete="new-password" minlength="6"></label><label>Repetir senha<input type="password" id="pw2" autocomplete="new-password"></label></div>
+    <p id="pwErr" class="err"></p>
+    <button type="button" class="${unlocked ? 'secondary' : 'primary'}" id="pwSave">${unlocked ? 'Trocar senha' : 'Criar senha e entrar'}</button></fieldset>
+  ${unlocked ? `
+  <fieldset><legend>Importar planilha</legend>
+    <p class="note" style="margin:0">Arquivo .xlsx com as colunas SALA, EMPRESA, Responsável, Data, Início, Término e Observações. Os horários fixos do aviso no topo da planilha também são lidos. Por padrão, entram só as salas ativas: linhas de outras salas (como a antiga Sala de Reunião 0) são ignoradas. Importar de novo atualiza o que já existe, sem duplicar.</p>
+    <input type="file" id="xFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Escolher planilha">
+    <div id="xBox" style="display:grid;gap:10px">${xBox()}</div></fieldset>
+  <fieldset><legend>Salas</legend>${wc.rooms.map((r, i) => `<div class="row"><input data-ri="${i}" value="${esc(r.name)}" maxlength="40" aria-label="Nome da sala"><button type="button" class="ghostbtn" data-rup="${i}" aria-label="Mover ${esc(r.name)} para a esquerda"${i ? '' : ' disabled'}>↑</button><button type="button" class="ghostbtn" data-rdel="${i}">Remover</button></div>`).join('')}
+    <button type="button" id="rAdd" class="ghostbtn">+ Adicionar sala</button><p class="note" style="margin:0">A ordem da lista é a ordem das colunas na agenda. Use ↑ para subir uma sala.</p></fieldset>
+  <fieldset><legend>Funcionamento</legend>
+    <div class="two"><label>Abre<input type="time" id="cOpen" value="${esc(wc.open)}" step="900"></label><label>Fecha<input type="time" id="cClose" value="${esc(wc.close)}" step="900"></label></div>
+    <label>Intervalo dos horários<select id="cStep">${[15,30,60].map(v => `<option value="${v}"${v === wc.step ? ' selected' : ''}>${v} minutos</option>`).join('')}</select></label>
+    <div class="days">${wds.map(d => `<label class="chk"><input type="checkbox" data-wd="${d}"${wc.workdays.includes(d) ? ' checked' : ''}>${DOWs[d]}</label>`).join('')}</div></fieldset>
+  <fieldset><legend>Dias e horários prioritários</legend>
+    <p class="note" style="margin:0">Ficam reservados: aparecem listrados em vermelho e ninguém consegue agendar por cima. Agendamentos que já existiam nesses horários ficam pretos (conflito).</p>
+    <ul class="plist">${wc.priority.map((p, i) => `<li><span><b>${esc(p.label)}</b><br>${esc(prioText(p, wc))}</span><button type="button" class="ghostbtn" data-pdel="${i}">Remover</button></li>`).join('') || '<li class="note" style="border:0;padding-left:0">Nenhum ainda.</li>'}</ul>
+    <div class="padd">
+      <div class="two"><label>Repetição<select id="pKind"><option value="date">Data específica</option><option value="weekly">Toda semana</option></select></label>
+      <label id="pDateL">Data<input type="date" id="pDate" value="${day}"></label>
+      <label id="pWdL" hidden>Dia<select id="pWd">${wds.map(d => `<option value="${d}">${DOWL[d]}</option>`).join('')}</select></label></div>
+      <label>Sala<select id="pRoom"><option value="all">Todas as salas</option>${wc.rooms.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" id="pWhole" checked>Dia inteiro</label>
+      <div class="two" id="pTimes" hidden><label>Das<input type="time" id="pS" value="09:00" step="900"></label><label>Até<input type="time" id="pE" value="12:00" step="900"></label></div>
+      <label>Motivo<input id="pLabel" maxlength="60" placeholder="Ex.: Reunião de diretoria"></label>
+      <p id="pErr" class="err"></p>
+      <button type="button" id="pAdd" class="secondary">Adicionar prioridade</button>
+    </div></fieldset>
+  <p id="cErr" class="err"></p>
+  <button type="submit" class="primary">Salvar configurações</button>` : ''}</form>`;
+}
+function readCfg() {
+  const f = $('#cf'); if (!f) return;
+  f.querySelectorAll('[data-ri]').forEach(inp => { wc.rooms[+inp.dataset.ri].name = inp.value; });
+  wc.open = $('#cOpen').value || wc.open; wc.close = $('#cClose').value || wc.close; wc.step = +$('#cStep').value;
+  wc.workdays = [...f.querySelectorAll('[data-wd]')].filter(x => x.checked).map(x => +x.dataset.wd);
+}
+function redrawCfg() { const b = $('#dBody'), sc = b.scrollTop; b.innerHTML = cfgForm(); bindCfg(); b.scrollTop = sc; }
+function bindCfg() {
+  const f = $('#cf');
+  f.addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'xGo') { startImport(f); return; }
+    if (t.id === 'logBtn') { readCfg(); openLogs(today()); return; }
+    if (t.id === 'lockBtn') { lockOut(); return; }
+    if (t.id === 'pwSave') { savePassword(); return; }
+    if (t.id === 'rAdd') { readCfg(); wc.rooms.push({id: 'r' + Date.now().toString(36), name: 'Sala ' + (wc.rooms.length + 1)}); redrawCfg(); }
+    else if (t.dataset.rup != null) { readCfg(); const i = +t.dataset.rup; if (i > 0) { [wc.rooms[i - 1], wc.rooms[i]] = [wc.rooms[i], wc.rooms[i - 1]]; redrawCfg(); } }
+    else if (t.dataset.rdel != null) { readCfg(); if (wc.rooms.length > 1) { wc.rooms.splice(+t.dataset.rdel, 1); redrawCfg(); $('#cErr').textContent = 'Sala removida da lista. Reservas de uma sala removida só continuam aparecendo se ela for uma variação numerada de outra (ex.: "Sala X 2" dentro de "Sala X"). Clique em Salvar para aplicar.'; } else $('#cErr').textContent = 'É preciso ter pelo menos uma sala.'; }
+    else if (t.dataset.pdel != null) { readCfg(); wc.priority.splice(+t.dataset.pdel, 1); redrawCfg(); }
+    else if (t.id === 'pAdd') {
+      const kind = $('#pKind').value, whole = $('#pWhole').checked, s = $('#pS').value, en = $('#pE').value;
+      if (kind === 'date' && !$('#pDate').value) { $('#pErr').textContent = 'Escolha a data.'; return; }
+      if (!whole && (!s || !en || toMin(en) <= toMin(s))) { $('#pErr').textContent = 'O horário final precisa ser depois do inicial.'; return; }
+      readCfg();
+      wc.priority.push({id: 'p' + Date.now().toString(36), kind, date: kind === 'date' ? $('#pDate').value : '', weekday: +$('#pWd').value, room: $('#pRoom').value, start: whole ? '' : s, end: whole ? '' : en, label: $('#pLabel').value.trim() || 'Prioridade'});
+      redrawCfg(); $('#cErr').textContent = 'Prioridade adicionada. Clique em Salvar para aplicar.';
+    }
+  });
+  f.addEventListener('change', async e => {
+    if (e.target.id === 'xFile' && e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      $('#xBox').innerHTML = '<p class="note" style="margin:0">Lendo a planilha…</p>';
+      try { readCfg(); xRes = parseAgenda(await readSheet(await file.arrayBuffer()), wc.rooms); xRes.file = file.name; if (!xRes.bookings.length) xRes = {err: 'Não encontrei nenhuma reserva válida nessa planilha.'}; }
+      catch (x) { xRes = {err: (x && x.message) || 'Não consegui ler esse arquivo.'}; }
+      $('#xBox').innerHTML = xBox();
+      return;
+    }
+    if (e.target.id === 'xRooms' && xRes && !xRes.err) { xRes.useRooms = e.target.checked; $('#xBox').innerHTML = xBox(); return; }
+    if (e.target.id === 'xPrios' && xRes && !xRes.err) { xRes.usePrios = e.target.checked; return; }
+    if (e.target.id === 'pKind') { const w = e.target.value === 'weekly'; $('#pDateL').hidden = w; $('#pWdL').hidden = !w; }
+    if (e.target.id === 'pWhole') $('#pTimes').hidden = e.target.checked;
+  });
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); readCfg();
+    const err = $('#cErr');
+    if (wc.rooms.some(r => !r.name.trim())) { err.textContent = 'Dê um nome a cada sala.'; return; }
+    if (!HM.test(wc.open) || !HM.test(wc.close) || toMin(wc.close) <= toMin(wc.open)) { err.textContent = 'O horário de fechamento precisa ser depois da abertura.'; return; }
+    if (!wc.workdays.length) { err.textContent = 'Marque pelo menos um dia de funcionamento.'; return; }
+    wc.rooms.forEach(r => { r.name = r.name.trim(); });
+    const before = cfg;
+    try { if (fs) await setDoc(doc(fs, 'config', 'settings'), JSON.parse(JSON.stringify(wc))); cfg = normCfg(wc); const ch = diffCfg(before, cfg); logAct('config', ch.length ? ch.join('; ') : 'Salvou as configurações sem mudanças.'); toast('Configurações salvas.'); closeDrawer(); render(); }
+    catch (x) { const m = errMsg(x); err.textContent = m; logAct('erro', 'Não conseguiu salvar as configurações. Motivo: ' + m, false); }
+  });
+}
+function openCfg(keepWc) {
+  if (!keepWc || !wc) wc = structuredClone(cfg);
+  showDrawer('Configurar sistema de agendamento', cfgForm(), 'cfg'); bindCfg();
+  refreshPwState();
+}
+
+/* ---------- password gate ----------
+   A senha nunca é gravada. O navegador deriva uma chave (PBKDF2) com o "salt" público de config/lock.
+   A chave vira o id de um documento em adminKeys/, que ninguém pode ler. Para virar administrador,
+   o navegador grava admins/{seu uid} com essa chave: as regras do Firestore só aceitam se o documento
+   adminKeys/{chave} existir. Senha errada = gravação recusada. */
+let pwState = '', fails = 0, waitUntil = 0;
+const b64 = u8 => btoa(String.fromCharCode(...u8)), unb64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+const hex = u8 => [...u8].map(x => x.toString(16).padStart(2, '0')).join('');
+async function derive(pass, salt, iter) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, key, 256)));
+}
+let localLock = null;
+async function readLock() {
+  if (!fs) return localLock;
+  try { const s = await getDoc(doc(fs, 'config', 'lock')); return s.exists() ? s.data() : null; } catch (e) { return null; }
+}
+async function checkAdmin() {
+  if (!fs) return true;
+  if (!myId) return false;
+  try {
+    const [a, l] = await Promise.all([getDoc(doc(fs, 'admins', myId)), getDoc(doc(fs, 'config', 'lock'))]);
+    return a.exists() && l.exists() && a.data().v === l.data().v;
+  } catch (e) { return false; }
+}
+async function refreshPwState() {
+  const l = await readLock();
+  pwState = l && l.v ? 'Senha criada' + (l.set ? ' em ' + fmtDMY(String(l.set).slice(0, 10)) : '') + '.' : 'Nenhuma senha criada ainda.';
+  const el = $('#pwState'); if (el) el.textContent = pwState;
+}
+async function savePassword() {
+  const a = $('#pw1').value, b = $('#pw2').value, err = $('#pwErr'), nm = $('#pwName').value.trim();
+  if (a.length < 6) { err.textContent = 'Use pelo menos 6 caracteres.'; return; }
+  if (a !== b) { err.textContent = 'As duas senhas não são iguais.'; return; }
+  rememberName(nm);
+  const btn = $('#pwSave'); btn.disabled = true; err.textContent = '';
+  const first = !unlocked;
+  try {
+    if (fs && !myId) throw new Error('Ainda conectando ao sistema. Tente de novo em alguns segundos.');
+    const cur = await readLock();
+    if (cur && first) throw new Error('A senha já foi criada por outra pessoa. Feche esta tela e entre com a senha.');
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iter = 150000, v = ((cur && Number(cur.v)) || 0) + 1;
+    const key = await derive(a, salt, iter), now = new Date().toISOString();
+    const lock = { salt: b64(salt), iter, v, set: now };
+    if (fs) {
+      const batch = writeBatch(fs);
+      batch.set(doc(fs, 'config', 'lock'), lock);
+      batch.set(doc(fs, 'adminKeys', key), { v });
+      batch.set(doc(fs, 'admins', myId), { key, v, at: now });
+      await batch.commit();
+    } else localLock = { ...lock, k: key };
+    unlocked = true;
+    logAct('senha', first ? 'Criou a senha de administrador.' : 'Trocou a senha de administrador.');
+    toast(first ? 'Senha criada. Este computador está como administrador.' : 'Senha trocada.');
+    if (first) { openCfg(); render(); return; }
+    $('#pw1').value = ''; $('#pw2').value = ''; refreshPwState();
+  } catch (x) { err.textContent = errMsg(x); logAct('erro', 'Não conseguiu salvar a senha. Motivo: ' + errMsg(x), false); }
+  btn.disabled = false;
+}
+async function lockOut() {
+  if (fs && myId) { try { await deleteDoc(doc(fs, 'admins', myId)); } catch (e) {} }
+  unlocked = !fs; closeDrawer(); render(); toast('Modo administrador encerrado neste computador.');
+}
+async function openGate() {
+  if (unlocked) return openCfg();
+  showDrawer('Configurar sistema de agendamento', '<p class="note">Verificando…</p>', 'gate');
+  const lock = await readLock();
+  if (mode !== 'gate') return;
+  if (!lock || !lock.v) { openCfg(); return; }  // primeiro acesso: abre direto para criar a senha
+  $('#dBody').innerHTML = `<form id="gf"><p class="note" style="margin:0">Digite a senha para configurar salas e prioridades, importar a planilha, ver o histórico e cancelar reservas de outras pessoas.</p>
+    <label>Seu nome<input id="gName" autocomplete="username" maxlength="60" value="${esc(myName)}" placeholder="Aparece no histórico"></label>
+    <label>Senha<input type="password" id="gPass" autocomplete="current-password" required></label><p id="gErr" class="err"></p>
+    <button class="primary" type="submit" id="gGo">Entrar</button></form>`;
+  $('#gPass').focus();
+  $('#gf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#gErr'), btn = $('#gGo');
+    if (Date.now() < waitUntil) { err.textContent = 'Muitas tentativas. Aguarde ' + Math.ceil((waitUntil - Date.now()) / 1000) + ' segundos.'; return; }
+    rememberName($('#gName').value.trim());
+    btn.disabled = true; err.textContent = '';
+    let ok = false, other = null;
+    try {
+      const key = await derive($('#gPass').value, unb64(lock.salt), Number(lock.iter) || 150000);
+      if (fs) { await setDoc(doc(fs, 'admins', myId), { key, v: lock.v, at: new Date().toISOString() }); ok = true; }
+      else ok = key === lock.k;
+    } catch (x) { if (String((x && x.code) || '').indexOf('permission-denied') < 0) other = x; }
+    if (ok) { unlocked = true; fails = 0; logAct('acesso', 'Entrou em Configurar sistema de agendamento.'); openCfg(); render(); return; }
+    if (other) { btn.disabled = false; err.textContent = errMsg(other); return; }
+    fails++; logAct('acesso', 'Senha incorreta ao tentar configurar o sistema.', false);
+    if (fails >= 5) { waitUntil = Date.now() + 60000; fails = 0; }
+    await sleep(1200); btn.disabled = false; err.textContent = 'Senha incorreta.'; $('#gPass').select();
+  });
+}
+
+/* ---------- activity log ---------- */
+const ACT = { criou: 'Agendou', cancelou: 'Cancelou', erro: 'Erro', config: 'Configuração', importou: 'Importação', senha: 'Senha', acesso: 'Acesso' };
+const bkText = (b, dt) => `${roomName(b.room)} · ${fmtDMY(dt)} ${b.start}–${b.end} · ${b.title} · resp. ${b.resp}${b.emp ? ' (' + b.emp + ')' : ''}`;
+async function logAct(act, text, ok = true) {
+  const e = { at: new Date().toISOString(), day: today(), by: myId || '', byName: String(myName || '').slice(0, 60), act, ok, text: String(text).slice(0, 600) };
+  if (!fs) { localLogs.unshift(e); return; }
+  if (!myId) return;
+  try { await addDoc(collection(fs, 'logs', e.day, 'items'), e); } catch (x) { /* o histórico nunca pode travar a ação */ }
+}
+function diffCfg(a, b) {
+  const out = [], an = new Map(a.rooms.map(r => [r.id, r.name])), bn = new Map(b.rooms.map(r => [r.id, r.name]));
+  b.rooms.forEach(r => { if (!an.has(r.id)) out.push('sala adicionada: ' + r.name); else if (an.get(r.id) !== r.name) out.push('sala renomeada: ' + an.get(r.id) + ' → ' + r.name); });
+  a.rooms.forEach(r => { if (!bn.has(r.id)) out.push('sala removida: ' + r.name); });
+  const ao = a.rooms.map(r => r.id).filter(id => bn.has(id)).join(), bo = b.rooms.map(r => r.id).filter(id => an.has(id)).join();
+  if (ao !== bo) out.push('ordem das salas: ' + b.rooms.map(r => r.name).join(', '));
+  if (a.open !== b.open || a.close !== b.close) out.push(`funcionamento: ${a.open}–${a.close} → ${b.open}–${b.close}`);
+  if (a.step !== b.step) out.push(`intervalo: ${a.step} → ${b.step} minutos`);
+  if (a.workdays.slice().sort().join() !== b.workdays.slice().sort().join()) out.push('dias de funcionamento: ' + [1,2,3,4,5,6,0].filter(d => b.workdays.includes(d)).map(d => DOWs[d]).join(', '));
+  const ap = new Set(a.priority.map(p => p.id)), bp = new Set(b.priority.map(p => p.id));
+  b.priority.forEach(p => { if (!ap.has(p.id)) out.push('prioridade adicionada: ' + p.label + ' (' + prioText(p, b) + ')'); });
+  a.priority.forEach(p => { if (!bp.has(p.id)) out.push('prioridade removida: ' + p.label + ' (' + prioText(p, a) + ')'); });
+  return out;
+}
+async function openLogs(dt) {
+  showDrawer('Histórico de alterações', `<div class="lognav"><button type="button" class="ghostbtn" id="lPrev" aria-label="Dia anterior">‹</button><b>${esc(fmtShort(dt))}/${dt.slice(0, 4)}</b><button type="button" class="ghostbtn" id="lNext" aria-label="Próximo dia"${dt >= today() ? ' disabled' : ''}>›</button></div>
+    <ul class="loglist" id="lList"><li class="note">Carregando…</li></ul>
+    <button type="button" class="ghostbtn" id="lBack">Voltar às configurações</button>`, 'logs');
+  $('#lPrev').addEventListener('click', () => openLogs(addDays(dt, -1)));
+  $('#lNext').addEventListener('click', () => openLogs(addDays(dt, 1)));
+  $('#lBack').addEventListener('click', () => openCfg(true));
+  let items = [], failed = false;
+  if (fs) { try { const s = await getDocs(query(collection(fs, 'logs', dt, 'items'), orderBy('at', 'desc'), limit(500))); items = s.docs.map(d => d.data() || {}); } catch (x) { failed = true; } }
+  else items = localLogs.filter(l => l.day === dt);
+  const list = $('#lList');
+  if (mode !== 'logs' || !list) return;
+  if (failed) { list.innerHTML = '<li class="err">Não foi possível carregar o histórico agora.</li>'; return; }
+  if (!items.length) { list.innerHTML = '<li class="note">Nada registrado neste dia.</li>'; return; }
+  list.innerHTML = items.map(i => {
+    const by = String(i.by || ''), who = String(i.byName || '') || (by && by === myId ? 'Você' : 'Anônimo ' + by.slice(0, 4));
+    const d = new Date(String(i.at || '')), hm = isNaN(d) ? '' : pad(d.getHours()) + ':' + pad(d.getMinutes());
+    const act = String(i.act || ''), bad = i.ok === false;
+    return `<li><div class="logh"><time>${esc(hm)}</time><b>${esc(who)}</b><span class="badge ${bad ? 'bad' : act === 'criou' ? 'criou' : ''}">${esc(bad && act === 'acesso' ? 'Senha incorreta' : ACT[act] || act)}</span></div><p>${esc(i.text)}</p></li>`;
+  }).join('');
+}
+
+let tt;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 3200); }
+function setDay(dt) { if (!dt) return; day = dt; if (mode && mode !== 'book') closeDrawer(); syncSubs(); render(); }
+
+
+/* ---------- import from .xlsx (read in the browser, no library) ---------- */
+let xRes = null;
+const NZ = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const roomKey = s => NZ(s).replace(/^SALA\s+/, '');
+const STOP = new Set(['de','da','do','das','dos','e','em','para','com','a','o','na','no']);
+const pretty = s => String(s).trim().replace(/\s+/g, ' ').split(' ').map((w, i) => {
+  const l = w.toLocaleLowerCase('pt-BR');
+  if (i && STOP.has(l)) return l;
+  if (w.length <= 3 && w === w.toLocaleUpperCase('pt-BR') && /[A-Za-z]/.test(w) && !STOP.has(l)) return w;
+  return l.charAt(0).toLocaleUpperCase('pt-BR') + l.slice(1);
+}).join(' ');
+const fnv = (s, h = 0x811c9dc5) => { for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
+const fmtDMY = s => s.split('-').reverse().join('/');
+
+async function unzip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), td = new TextDecoder();
+  let eo = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eo = i; break; }
+  if (eo < 0) throw new Error('Esse arquivo não é uma planilha .xlsx.');
+  const files = {}; let p = dv.getUint32(eo + 16, true);
+  for (let k = dv.getUint16(eo + 10, true); k > 0 && dv.getUint32(p, true) === 0x02014b50; k--) {
+    const nl = dv.getUint16(p + 28, true);
+    files[td.decode(u8.subarray(p + 46, p + 46 + nl))] = { m: dv.getUint16(p + 10, true), cs: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true) };
+    p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+  }
+  return async name => {
+    const f = files[name]; if (!f) return null;
+    const st = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true), data = u8.subarray(st, st + f.cs);
+    if (f.m === 0) return td.decode(data);
+    return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  };
+}
+async function readSheet(buf) {
+  if (typeof DecompressionStream === 'undefined') throw new Error('Este navegador não consegue ler .xlsx. Use o Chrome, Edge, Firefox ou Safari atualizados.');
+  const read = await unzip(buf), P = t => new DOMParser().parseFromString(t, 'application/xml');
+  const wbt = await read('xl/workbook.xml');
+  if (!wbt) throw new Error('Esse arquivo não é uma planilha .xlsx.');
+  const wb = P(wbt), rels = P((await read('xl/_rels/workbook.xml.rels')) || '<x/>');
+  const sheets = [...wb.getElementsByTagName('sheet')];
+  if (!sheets.length) throw new Error('A planilha não tem abas.');
+  const sh = sheets.find(x => NZ(x.getAttribute('name')) === 'AGENDA') || sheets[0];
+  const rel = [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === sh.getAttribute('r:id'));
+  let target = rel ? rel.getAttribute('Target') : 'worksheets/sheet1.xml';
+  target = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+  const pr = wb.getElementsByTagName('workbookPr')[0], d1904 = !!pr && /^(1|true)$/.test(pr.getAttribute('date1904') || '');
+  const sstT = await read('xl/sharedStrings.xml');
+  const sst = sstT ? [...P(sstT).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const xml = await read(target);
+  if (!xml) throw new Error('Não consegui abrir a aba da planilha.');
+  const doc = P(xml), rows = [], lists = [];
+  const colIdx = L => { let n = 0; for (const ch of L) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  for (const dv of [...doc.getElementsByTagName('dataValidation'), ...doc.getElementsByTagName('x14:dataValidation')]) {
+    if (dv.getAttribute('type') !== 'list') continue;
+    const f = dv.getElementsByTagName('formula1')[0] || dv.getElementsByTagName('x14:formula1')[0], ft = f ? f.textContent.trim() : '';
+    if (!/^".+"$/.test(ft)) continue;
+    const sq = dv.getAttribute('sqref') || ((dv.getElementsByTagName('xm:sqref')[0] || {}).textContent) || '';
+    const cols = [...new Set(sq.split(/\s+/).map(x => x.replace(/[$]/g, '').match(/^[A-Z]+/)).filter(Boolean).map(m => colIdx(m[0])))];
+    lists.push({ cols, items: ft.slice(1, -1).split(',').map(x => x.trim()).filter(Boolean) });
+  }
+  for (const row of doc.getElementsByTagName('row')) {
+    const vals = [];
+    for (const c of row.getElementsByTagName('c')) {
+      const ref = (c.getAttribute('r') || '').replace(/\d+/g, '');
+      let ci = 0; for (const ch of ref) ci = ci * 26 + ch.charCodeAt(0) - 64;
+      ci = ref ? ci - 1 : vals.length;
+      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], vt = v ? v.textContent : '';
+      let val = '';
+      if (t === 's') val = sst[+vt] ?? '';
+      else if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+      else if (t === 'str') val = vt;
+      else if (t !== 'b' && t !== 'e' && vt !== '') val = parseFloat(vt);
+      vals[ci] = val;
+    }
+    rows.push({ r: +row.getAttribute('r') || rows.length + 1, c: Array.from(vals, x => x ?? '') });
+  }
+  return { rows, d1904, lists };
+}
+const xDate = (v, d1904) => {
+  if (typeof v === 'number' && v > 0) { const d = new Date(Math.round((Math.floor(v) + (d1904 ? 1462 : 0) - 25569) * 86400000)); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); }
+  const s = String(v ?? '').trim(), m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+  if (m) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + pad(+m[2]) + '-' + pad(+m[1]);
+  const m2 = s.match(/^(\d{4})-(\d{2})-(\d{2})/); return m2 ? m2[0] : null;
+};
+const xTime = v => {
+  if (typeof v === 'number' && v >= 0) { const m = Math.round((v - Math.floor(v)) * 1440); return m < 1440 ? toHM(m) : null; }
+  const m = String(v ?? '').trim().match(/^(\d{1,2})\s*[:hH]\s*(\d{2})?/);
+  return m && +m[1] < 24 && +(m[2] || 0) < 60 ? pad(+m[1]) + ':' + pad(+(m[2] || 0)) : null;
+};
+function parseAgenda({ rows, d1904, lists = [] }, existing) {
+  const hi = rows.findIndex(r => r.c.some(v => NZ(v) === 'SALA') && r.c.some(v => NZ(v).startsWith('DATA')) && r.c.some(v => /^(INICIO|HORA)/.test(NZ(v))));
+  if (hi < 0) throw new Error('Não encontrei o cabeçalho da tabela (SALA, EMPRESA, Responsável, Data, Início, Término). Use a planilha nesse formato.');
+  const H = rows[hi].c.map(NZ), col = f => { for (let i = 0; i < H.length; i++) if (H[i] && f(H[i])) return i; return -1; };
+  const C = { sala: col(v => v === 'SALA'), emp: col(v => v.startsWith('EMPRESA')), resp: col(v => v.startsWith('RESPONS')), data: col(v => v.startsWith('DATA')),
+    ini: col(v => /^(INICIO|HORA)/.test(v)), fim: col(v => /^(TERMINO|FIM|FINAL)/.test(v)), obs: col(v => /^(OBSERV|PAUTA|ASSUNTO|MOTIVO)/.test(v)) };
+  if (C.fim < 0) throw new Error('Não encontrei a coluna de término na planilha.');
+  const cell = (r, i) => i >= 0 ? r.c[i] : '', txt = (r, i) => String(cell(r, i) ?? '').replace(/\s+/g, ' ').trim();
+  const raw = rows.slice(hi + 1).filter(r => r.c.some(v => String(v ?? '').trim()));
+  // Rooms: the SALA column's dropdown list (if any) is the official list; numbered variants
+  // such as "MENTE EM PRODUÇÃO 2" fold into their base room "MENTE EM PRODUÇÃO".
+  const cands = [...existing, ...DEFAULTS.rooms].map(r => ({ id: r.id, name: r.name, k: roomKey(r.name) }));
+  const vl = lists.find(l => l.cols.includes(C.sala)), orig = new Map();
+  const U = [...new Set(vl ? vl.items.map(x => { const k = roomKey(x); orig.set(k, x); return k; }) : cands.map(c => c.k))];
+  const toU = k => U.includes(k) ? k : (U.filter(u => k.startsWith(u + ' ')).sort((a, b) => b.length - a.length)[0] || U.filter(u => u.startsWith(k + ' ')).sort()[0] || k);
+  const rooms = new Map(), roomFor = (u, label) => {
+    if (!rooms.has(u)) { const c = cands.find(x => x.k === u); rooms.set(u, c ? { id: c.id, name: c.name } : { id: 's-' + (u.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'sala'), name: pretty(orig.get(u) || label || u) }); }
+    return rooms.get(u);
+  };
+  const byId = new Map(), skipped = [], movedMap = new Map();
+  let same = 0, minS = 1440, maxE = 0, first = '9999', last = '0000';
+  for (const r of raw) {
+    const k0 = roomKey(cell(r, C.sala));
+    if (!k0) { skipped.push([r.r, 'sem sala']); continue; }
+    const k = toU(k0);
+    if (k !== k0) { const nm = txt(r, C.sala), mv = movedMap.get(nm) || { n: 0, to: roomFor(k).name }; mv.n++; movedMap.set(nm, mv); }
+    const date = xDate(cell(r, C.data), d1904), start = xTime(cell(r, C.ini)), end = xTime(cell(r, C.fim));
+    if (!date || +date.slice(0, 4) < 2000 || +date.slice(0, 4) > 2100) { skipped.push([r.r, 'data inválida']); continue; }
+    if (!start || !end) { skipped.push([r.r, 'horário inválido']); continue; }
+    if (toMin(end) <= toMin(start)) { skipped.push([r.r, 'término antes do início']); continue; }
+    const room = roomFor(k, txt(r, C.sala)), resp = txt(r, C.resp) || 'Não informado';
+    const sig = [date, room.id, start, end, NZ(resp)].join('|'), id = 'x' + fnv(sig) + fnv(sig, 0x2b992ddf);
+    if (byId.has(id)) same++;
+    byId.set(id, { id, date, room: room.id, start, end, title: (txt(r, C.obs) || 'Reunião').slice(0, 200), resp: resp.slice(0, 100), emp: txt(r, C.emp).slice(0, 150), owner: 'planilha', created: 'p' + String(r.r).padStart(5, '0') });
+    minS = Math.min(minS, toMin(start)); maxE = Math.max(maxE, toMin(end));
+    if (date < first) first = date; if (date > last) last = date;
+  }
+  if (vl) U.forEach(u => roomFor(u));
+  const rlist = [...rooms.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+  const remap = new Map();
+  existing.forEach(r => { const u = toU(roomKey(r.name)); if (rooms.has(u) && rooms.get(u).id !== r.id) remap.set(r.id, rooms.get(u).id); });
+  const moved = [...movedMap].map(([from, v]) => [from, v.to, v.n]);
+  const WD = [['DOMINGO', 0], ['SEGUNDA', 1], ['TERCA', 2], ['QUARTA', 3], ['QUINTA', 4], ['SEXTA', 5], ['SABADO', 6]];
+  const before = rows.slice(0, hi), notice = before.map(r => r.c.map(NZ).join(' ')).join(' ');
+  const hits = rlist.filter(x => notice.includes(NZ(x.name))), proom = hits.length === 1 ? hits[0].id : 'all';
+  const TR = /(\d{1,2})[:H](\d{2})\D+(\d{1,2})[:H](\d{2})/, prios = [];
+  before.forEach(r => {
+    const cs = r.c.map(x => String(x ?? '').trim());
+    const wi = cs.findIndex(x => x.length < 30 && WD.some(([w]) => NZ(x).startsWith(w))), ti = cs.findIndex(x => TR.test(NZ(x)));
+    if (wi < 0 || ti < 0) return;
+    const m = NZ(cs[ti]).match(TR), s = pad(+m[1]) + ':' + m[2], e = pad(+m[3]) + ':' + m[4];
+    if (toMin(e) <= toMin(s)) return;
+    const wd = WD.find(([w]) => NZ(cs[wi]).startsWith(w))[1], label = pretty(cs.slice(ti + 1).find(x => x) || 'Prioridade');
+    prios.push({ id: 'n' + fnv([wd, s, e, label].join('|')), kind: 'weekly', date: '', weekday: wd, room: proom, start: s, end: e, label });
+  });
+  return { bookings: [...byId.values()], rooms: rlist, prios, skipped, moved, remap, same, minS, maxE, first, last };
+}
+// Which rows enter the import. With "Usar as salas da planilha" unchecked (default), only rows of the
+// rooms that are active now are imported; rows of any other room (e.g. the old Sala de Reunião 0) are
+// skipped and no column is created for them.
+function importPlan(r, useRooms) {
+  if (useRooms) return { list: r.bookings, ignored: [] };
+  const active = new Set(cfg.rooms.map(x => x.id)), list = [], ign = new Map();
+  for (const b of r.bookings) {
+    if (active.has(b.room)) { list.push(b); continue; }
+    const n = (r.rooms.find(x => x.id === b.room) || {}).name || b.room;
+    ign.set(n, (ign.get(n) || 0) + 1);
+  }
+  return { list, ignored: [...ign] };
+}
+function xBox() {
+  if (!xRes) return '';
+  if (xRes.err) return `<p class="err">${esc(xRes.err)}</p>`;
+  const r = xRes, plan = importPlan(r, !!r.useRooms);
+  return `<div class="check ok">Encontrei <b>${plural(r.bookings.length, 'reserva', 'reservas')}</b> de ${esc(fmtDMY(r.first))} a ${esc(fmtDMY(r.last))}. Salas na planilha: ${r.rooms.map(x => esc(x.name)).join(', ')}.${r.prios.length ? ` No aviso, ${plural(r.prios.length, 'horário fixo', 'horários fixos')}.` : ''}</div>
+    ${r.moved.length ? `<p class="note" style="margin:0">${r.moved.map(([from, to, n]) => `${plural(n, 'linha', 'linhas')} de “${esc(from)}” ${n > 1 ? 'entram' : 'entra'} como ${esc(to)}`).join('; ')}.</p>` : ''}
+    ${r.same ? `<p class="note" style="margin:0">${plural(r.same, 'linha repetida', 'linhas repetidas')} (mesma sala, horário e responsável) ${r.same > 1 ? 'foram unidas' : 'foi unida'}.</p>` : ''}
+    ${r.skipped.length ? `<p class="note" style="margin:0">${plural(r.skipped.length, 'linha ignorada', 'linhas ignoradas')}: ${r.skipped.slice(0, 6).map(([n, m]) => 'linha ' + n + ' (' + esc(m) + ')').join(', ')}${r.skipped.length > 6 ? '…' : ''}.</p>` : ''}
+    <label class="chk"><input type="checkbox" id="xRooms"${r.useRooms ? ' checked' : ''}>Usar as salas da planilha (substitui a lista atual e traz de volta salas removidas)</label>
+    ${r.prios.length ? `<label class="chk"><input type="checkbox" id="xPrios"${r.usePrios === false ? '' : ' checked'}>Usar os horários fixos do aviso como prioritários (substitui os atuais)</label>` : ''}
+    ${plan.ignored.length ? `<p class="note" style="margin:0" id="xPlan">Entram só as salas ativas (${cfg.rooms.map(x => esc(x.name)).join(', ')}). ${plan.ignored.map(([n, k]) => `${plural(k, 'linha', 'linhas')} de “${esc(n)}”`).join(' e ')} ${plan.ignored.reduce((a, [, k]) => a + k, 0) > 1 ? 'serão ignoradas' : 'será ignorada'}, sem criar coluna na agenda.</p>` : ''}
+    <button type="button" id="xGo" class="primary"${plan.list.length ? '' : ' disabled'}>Importar ${plural(plan.list.length, 'reserva', 'reservas')}</button>`;
+}
+async function withRetry(fn) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); }
+    catch (e) { const c = String((e && e.code) || '').replace(/^firestore\//, ''); if (i < 5 && ['resource-exhausted', 'unavailable', 'aborted', 'deadline-exceeded'].includes(c)) { await sleep(1500 * (i + 1) + Math.random() * 500); continue; } throw e; }
+  }
+}
+async function runImport(res, useRooms, usePrios, onProg) {
+  const nc = structuredClone(cfg), plan = importPlan(res, useRooms), rows = plan.list;
+  if (useRooms) { const pos = id => { const i = cfg.rooms.findIndex(x => x.id === id); return i < 0 ? 999 : i; }; nc.rooms = res.rooms.slice().sort((a, b) => pos(a.id) - pos(b.id)).map(r => ({ id: r.id, name: r.name })); }
+  if (usePrios && res.prios.length) nc.priority = res.prios;
+  if (res.minS < toMin(nc.open)) nc.open = toHM(Math.floor(res.minS / 30) * 30);
+  if (res.maxE > toMin(nc.close)) nc.close = toHM(Math.min(1410, Math.ceil(res.maxE / 30) * 30));
+  if (fs) await withRetry(() => setDoc(doc(fs, 'config', 'settings'), JSON.parse(JSON.stringify(nc))));
+  cfg = normCfg(nc);
+  const queue = rows.slice(), total = queue.length; let done = 0;
+  const worker = async () => {
+    while (queue.length) {
+      const { id, date, ...body } = queue.shift();
+      if (fs) await withRetry(() => setDoc(doc(fs, 'days', date, 'bookings', id), body));
+      else { const arr = (byDate[date] ||= []), i = arr.findIndex(x => x.id === id); if (i >= 0) arr[i] = { id, ...body }; else arr.push({ id, ...body }); }
+      onProg(++done, total);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  // Tidy up dates in the sheet: rows imported earlier that no longer match (e.g. a room that was merged) are removed;
+  // bookings made on the site that sit in a merged room are moved to the new room.
+  onProg(-1, total);
+  const keep = new Set(rows.map(b => b.id)), dates = [...new Set(res.bookings.map(b => b.date))];
+  if (fs) {
+    const dq = dates.slice();
+    const cleaner = async () => {
+      while (dq.length) {
+        const dt = dq.shift(), snap = await withRetry(() => getDocs(collection(fs, 'days', dt, 'bookings')));
+        for (const d of snap.docs) {
+          const x = d.data() || {}, ref = doc(fs, 'days', dt, 'bookings', d.id);
+          if (x.owner === 'planilha' && !keep.has(d.id)) await withRetry(() => deleteDoc(ref));
+          else if (x.owner !== 'planilha' && res.remap.has(x.room)) await withRetry(() => updateDoc(ref, { room: res.remap.get(x.room) }));
+        }
+      }
+    };
+    await Promise.all([cleaner(), cleaner(), cleaner()]);
+  } else {
+    for (const dt of dates) byDate[dt] = (byDate[dt] || []).filter(b => b.owner !== 'planilha' || keep.has(b.id)).map(b => res.remap.has(b.room) ? { ...b, room: res.remap.get(b.room) } : b);
+  }
+  const grouped = {}; rows.forEach(b => (grouped[b.date] ||= []).push(b));
+  let conf = 0, fut = 0; const t = today();
+  for (const dt in grouped) { const n = analyze(dt, grouped[dt]).size; conf += n; if (dt >= t) fut += n; }
+  return { conf, fut, n: rows.length, ign: plan.ignored.reduce((a, [, k]) => a + k, 0) };
+}
+function startImport(f) {
+  const res = xRes, useRooms = $('#xRooms').checked, usePrios = !!($('#xPrios') && $('#xPrios').checked);
+  f.querySelectorAll('button,input,select').forEach(x => { x.disabled = true; });
+  $('#xBox').innerHTML = '<div class="check ok" id="xProg" role="status">Preparando…</div><div class="bar"><i id="xBar"></i></div>';
+  runImport(res, useRooms, usePrios, (d, n) => { const p = $('#xProg'), b = $('#xBar'); if (d < 0) { if (p) p.textContent = 'Organizando salas e removendo linhas antigas…'; return; } if (p) p.textContent = `Importando… ${d} de ${n}`; if (b) b.style.width = (d / n * 100).toFixed(1) + '%'; })
+    .then(({ conf, fut, n, ign }) => {
+      xRes = null;
+      logAct('importou', `Importou ${plural(n, 'reserva', 'reservas')} da planilha "${res.file || 'planilha'}" · ${plural(cfg.rooms.length, 'sala', 'salas')} · ${usePrios ? plural(res.prios.length, 'horário fixo', 'horários fixos') : 'horários fixos mantidos'}${ign ? ' · ' + plural(ign, 'linha ignorada', 'linhas ignoradas') + ' de sala fora da lista' : ''} · ${conf} em conflito.`);
+      showDrawer('Importação concluída', `<div style="display:grid;gap:12px"><div class="check ok"><b>${plural(n, 'reserva importada', 'reservas importadas')}</b> em ${plural(cfg.rooms.length, 'sala', 'salas')}${usePrios && res.prios.length ? `, com ${plural(res.prios.length, 'horário fixo', 'horários fixos')} do aviso como prioritários` : ''}.${ign ? ` ${plural(ign, 'linha de sala fora da lista foi ignorada', 'linhas de salas fora da lista foram ignoradas')}.` : ''}</div>
+        ${conf ? `<div class="check bad">${plural(conf, 'reserva está', 'reservas estão')} em conflito (mesmo horário na mesma sala, ou em cima de um horário fixo) e ${conf > 1 ? 'aparecem' : 'aparece'} em preto.${fut ? ` ${fut} ${fut > 1 ? 'são' : 'é'} de hoje em diante.` : ' Todas são de datas que já passaram.'}</div>` : '<div class="check ok">Nenhum conflito encontrado.</div>'}
+        <button type="button" class="primary" id="xDone">Ver a agenda de hoje</button></div>`, 'done', '#xDone');
+      $('#xDone').addEventListener('click', () => { closeDrawer(); setDay(today()); });
+      render();
+    })
+    .catch(x => {
+      logAct('erro', 'Importação da planilha interrompida. Motivo: ' + errMsg(x), false);
+      const box = $('#xBox');
+      if (box) box.innerHTML = `<p class="err">${esc(errMsg(x))} O que já entrou fica salvo; envie a planilha de novo para completar, sem duplicar.</p>`;
+      f.querySelectorAll('button,input,select').forEach(x => { x.disabled = false; });
+      render();
+    });
+}
+
+/* ---------- events ---------- */
+$('#prev').addEventListener('click', () => { if (mode === 'book') closeDrawer(); setDay(addDays(day, -1)); });
+$('#next').addEventListener('click', () => { if (mode === 'book') closeDrawer(); setDay(addDays(day, 1)); });
+$('#today').addEventListener('click', () => { if (mode === 'book') closeDrawer(); setDay(today()); });
+$('#pick').addEventListener('change', e => { if (mode === 'book') closeDrawer(); setDay(e.target.value); });
+$('#cfgBtn').addEventListener('click', openGate);
+$('#week').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { if (mode === 'book') closeDrawer(); setDay(b.dataset.day); } });
+$('#grid').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.bk) return openView(b.dataset.bk);
+  if (b.dataset.prio) return openPrio(b.dataset.prio);
+  if (b.classList.contains('lock')) return openPrio(b.dataset.prio);
+  if (b.getAttribute('aria-disabled')) return toast(!canWrite ? 'Sem conexão com o sistema para agendar.' : !isWork(day) ? 'Dia sem expediente.' : 'Esse horário já passou.');
+  openBook(b.dataset.room, +b.dataset.m);
+});
+$('.side').addEventListener('click', e => {
+  const b = e.target.closest('.li'); if (!b) return;
+  if (b.dataset.wd != null) { let d = today(); while (parse(d).getDay() !== +b.dataset.wd) d = addDays(d, 1); setDay(d); return; }
+  setDay(b.dataset.go);
+  if (b.dataset.bk) openView(b.dataset.bk, b.dataset.go);
+});
+$('#dClose').addEventListener('click', closeDrawer);
+$('#scrim').addEventListener('click', closeDrawer);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && mode) return closeDrawer();
+  if (mode || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.key === 'ArrowLeft') setDay(addDays(day, -1));
+  if (e.key === 'ArrowRight') setDay(addDays(day, 1));
+});
+setInterval(() => { if (day === today() || weekDates(day).includes(today())) { renderHead(); renderGrid(); renderSide(); } }, 60000);
+
+async function init() {
+  const ready = firebaseConfig && firebaseConfig.apiKey && !/COLE|SUA_|xxxx/i.test(firebaseConfig.apiKey);
+  if (!ready) { unlocked = true; setConn('Modo local: preencha o firebaseConfig no topo do index.html para salvar e compartilhar as reservas.'); render(); return; }
+  let appMod, authMod, fsMod;
+  try {
+    [appMod, authMod, fsMod] = await Promise.all([import(FIREBASE_SDK + 'firebase-app.js'), import(FIREBASE_SDK + 'firebase-auth.js'), import(FIREBASE_SDK + 'firebase-firestore.js')]);
+  } catch (e) { canWrite = false; setConn('Não foi possível carregar o Firebase. Verifique a internet e recarregue a página.'); render(); return; }
+  ({ doc, collection, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, runTransaction, writeBatch } = fsMod);
+  const app = appMod.initializeApp(firebaseConfig);
+  fs = fsMod.getFirestore(app);
+  const auth = authMod.getAuth(app);
+  setConn('Conectando…');
+  authMod.onAuthStateChanged(auth, async u => {
+    if (!u) {
+      try { await authMod.signInAnonymously(auth); }
+      catch (e) {
+        canWrite = false;
+        setConn(e && e.code === 'auth/operation-not-allowed' ? 'O login anônimo não está ativado no Firebase (Authentication → Método de login → Anônimo).' : 'Não foi possível entrar no sistema (' + ((e && e.code) || 'erro') + '). Recarregue a página.');
+        render();
+      }
+      return;
+    }
+    if (myId === u.uid) return;
+    myId = u.uid; canWrite = true; setConn('');
+    onSnapshot(doc(fs, 'config', 'settings'), s => { cfg = normCfg(s.exists() ? s.data() : null); refold(); render(); },
+      e => setConn('Não foi possível ler as configurações (' + e.code + '). Confira se as regras do arquivo firestore.rules foram publicadas.'));
+    weekKey = ''; syncSubs();
+    unlocked = await checkAdmin();
+    render();
+  });
+}
+syncSubs(); render(); init();
+}
+</script>
+</body>
+</html>
